@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Posh Wood Work — Total Sales Dashboard</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 2rem;
+      background: #f4f6f8;
+      color: #333;
+    }
+    h1 {
+      text-align: center;
+      color: #2b4b75;
+    }
+    .search-box {
+      text-align: right;
+      margin-bottom: 1rem;
+    }
+    input[type="text"] {
+      padding: 8px;
+      width: 250px;
+      border: 1px solid #bbb;
+      border-radius: 4px;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      background: white;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    th, td {
+      padding: 10px;
+      border: 1px solid #ddd;
+      text-align: left;
+    }
+    th {
+      background: #0b6ef5;
+      color: white;
+      text-transform: capitalize;
+    }
+    tr:nth-child(even) {
+      background: #f9f9f9;
+    }
+    .loading {
+      text-align: center;
+      margin-top: 2rem;
+      color: #666;
+    }
+  </style>
+</head>
+<body>
+  <h1>Posh Wood Work — Total Sales</h1>
+
+  <!-- ✅ Firebase Login Section -->
+  <div style="text-align:center; margin-bottom:1rem;">
+    <button id="loginBtn">Sign in with Google</button>
+    <button id="logoutBtn" style="display:none;">Sign out</button>
+    <p id="userInfo" style="margin-top:0.5rem; color:#555;"></p>
+  </div>
+
+  <div class="search-box">
+    <label>🔍 Search:
+      <input type="text" id="searchInput" placeholder="Type to filter...">
+    </label>
+  </div>
+
+  <div class="loading" id="loading">Loading sales data...</div>
+  <table id="dataTable" style="display:none;"></table>
+
+  <!-- ✅ Firebase Authentication + Data Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.1/firebase-app.js";
+    import { 
+      getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut 
+    } from "https://www.gstatic.com/firebasejs/10.12.1/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyB4Hybh2mpmesV0An8Yg3kAAqwjb7Om1Dc",
+      authDomain: "poshww-ac1ea.firebaseapp.com",
+      projectId: "poshww-ac1ea",
+      storageBucket: "poshww-ac1ea.firebasestorage.app",
+      messagingSenderId: "39129803531",
+      appId: "1:39129803531:web:c053267658a6a9f901d00e",
+      measurementId: "G-E0JNTW8LWN"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const provider = new GoogleAuthProvider();
+
+    const API_KEY = "AIzaSyB8aj1hO2mV0ky1lcdlP3Wi_tLFpjLv0fs";
+    const SHEET_ID = "1sofG-rtjasOeZehS8giE1L1E33-mhjeguqk4iXsYxH4";
+    const RANGE = "total sales";
+    const scriptURL = "https://script.google.com/macros/s/AKfycbxsMbKDDBKpSdbnqB5YI5t3U6iEAZeh-6KEC6JJKpMpOs3xscw7fHyL-a44IsP6WSeMeA/exec";
+
+    let allData = [];
+    let currentUserEmail = null;
+
+    // ✅ Render table function
+    function renderTable(data) {
+      const table = document.getElementById("dataTable");
+      const headers = data[0];
+      const designCol = headers.findIndex(h => h.toLowerCase().includes("design"));
+      const carpenterCol = headers.findIndex(h => h.toLowerCase().includes("assign"));
+      const progressCol = headers.findIndex(h => h.toLowerCase().includes("progr"));
+
+      let html = `<tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr>`;
+
+      for (let i = 1; i < data.length; i++) {
+        const row = data[i];
+        html += "<tr>";
+
+        headers.forEach((_, j) => {
+          let cellValue = row[j] || "";
+
+          if (
+            currentUserEmail === "workshop@poshworkshop.com" &&
+            (j === designCol || j === carpenterCol || j === progressCol)
+          ) {
+            if (j === designCol) {
+              html += `<td>
+                <select onchange="updateColumn(${i + 1}, '${headers[j]}', this.value)">
+                  <option value="Received" ${cellValue === "Received" ? "selected" : ""}>Received</option>
+                  <option value="Not Received" ${cellValue === "Not Received" ? "selected" : ""}>Not Received</option>
+                </select>
+              </td>`;
+            } else if (j === carpenterCol) {
+              let options = "";
+              for (let n = 1; n <= 11; n++) {
+                const id = `PW${n.toString().padStart(3, "0")}`;
+                options += `<option value="${id}" ${cellValue === id ? "selected" : ""}>${id}</option>`;
+              }
+              html += `<td>
+                <select onchange="updateColumn(${i + 1}, '${headers[j]}', this.value)">
+                  <option value="">Select</option>${options}
+                </select>
+              </td>`;
+            } else if (j === progressCol) {
+              html += `<td>
+                <select onchange="updateColumn(${i + 1}, '${headers[j]}', this.value)">
+                  <option value="Not Started" ${cellValue === "Not Started" ? "selected" : ""}>Not Started</option>
+                  <option value="Progress 1" ${cellValue === "Progress 1" ? "selected" : ""}>Progress 1</option>
+                  <option value="Progress 2" ${cellValue === "Progress 2" ? "selected" : ""}>Progress 2</option>
+                  <option value="Ready to Deliver" ${cellValue === "Ready to Deliver" ? "selected" : ""}>Ready to Deliver</option>
+                  <option value="On Site" ${cellValue === "On Site" ? "selected" : ""}>On Site</option>
+                  <option value="Completed" ${cellValue === "Completed" ? "selected" : ""}>Completed</option>
+                </select>
+              </td>`;
+            }
+          } else {
+            html += `<td>${cellValue}</td>`;
+          }
+        });
+
+        html += "</tr>";
+      }
+
+      table.innerHTML = html;
+    }
+
+    // ✅ Fetch and render data
+    function fetchSheet() {
+      fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent(RANGE)}?key=${API_KEY}`)
+        .then(res => res.json())
+        .then(json => {
+          if (!json.values) throw new Error("No data found");
+          allData = json.values;
+          document.getElementById("loading").style.display = "none";
+          document.getElementById("dataTable").style.display = "table";
+          renderTable(allData);
+        })
+        .catch(err => {
+          document.getElementById("loading").textContent = "Failed to load data 😢";
+          console.error("Error fetching sheet:", err);
+        });
+    }
+
+    // ✅ Update Google Sheet
+    window.updateColumn = async function(row, columnName, value) {
+      if (currentUserEmail !== "workshop@poshworkshop.com") {
+        alert("You are not authorized to edit this field.");
+        return;
+      }
+
+      const body = { email: currentUserEmail, row, columnName, value };
+
+      try {
+        const res = await fetch(scriptURL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+
+        const text = await res.text();
+        if (text.includes("Success")) {
+          console.log("✅ Updated successfully");
+        } else {
+          console.error("⚠️ Failed:", text);
+        }
+      } catch (err) {
+        console.error("Error:", err);
+      }
+    };
+
+    // ✅ Filter function
+    document.getElementById("searchInput").addEventListener("input", () => {
+      const query = document.getElementById("searchInput").value.toLowerCase();
+      const filtered = [allData[0], ...allData.slice(1).filter(row =>
+        row.join(" ").toLowerCase().includes(query)
+      )];
+      renderTable(filtered);
+    });
+
+    // ✅ Auth state
+    const loginBtn = document.getElementById("loginBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const userInfo = document.getElementById("userInfo");
+
+    loginBtn.onclick = async () => {
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        alert("Login failed: " + err.message);
+      }
+    };
+
+    logoutBtn.onclick = async () => {
+      await signOut(auth);
+    };
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        currentUserEmail = user.email;
+        userInfo.textContent = "Logged in as " + user.email;
+        loginBtn.style.display = "none";
+        logoutBtn.style.display = "inline";
+      } else {
+        currentUserEmail = null;
+        userInfo.textContent = "";
+        loginBtn.style.display = "inline";
+        logoutBtn.style.display = "none";
+      }
+      renderTable(allData);
+    });
+
+    fetchSheet();
+  </script>
+</body>
+</html>
